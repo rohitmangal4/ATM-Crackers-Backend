@@ -8,19 +8,16 @@ import { AppModule } from './app.module';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
-  // Serve uploads locally
   app.use('/uploads', express.static(join(__dirname, '..', 'public/uploads')));
 
-  // Global prefix
   app.setGlobalPrefix('api/v1');
 
-  // CORS Configuration
   const rawFrontendUrls = process.env.FRONTEND_URL ?? '';
   const allowedOrigins = rawFrontendUrls
     ? rawFrontendUrls
-        .split(/[,|\s]+/)
-        .map((url) => url.trim())
-        .filter(Boolean)
+      .split(/[,|\s]+/)
+      .map((url) => url.trim())
+      .filter(Boolean)
     : [];
 
   app.enableCors({
@@ -28,37 +25,43 @@ async function bootstrap() {
       origin: string | undefined,
       callback: (err: Error | null, allow?: boolean) => void,
     ) => {
-      // Allow non-browser requests (e.g. mobile apps, Postman, server-to-server)
       if (!origin) return callback(null, true);
 
-      // In non-production, allow any localhost or 127.0.0.1 origin
-      if (process.env.NODE_ENV !== 'production') {
-        if (
-          /^https?:\/\/localhost(:\d+)?$/.test(origin) ||
-          /^https?:\/\/127\.0\.0\.1(:\d+)?$/.test(origin)
-        ) {
-          return callback(null, true);
-        }
-      }
-
-      // Check configured FRONTEND_URL list or wildcard
-      if (
-        allowedOrigins.length === 0 ||
-        allowedOrigins.includes(origin) ||
-        allowedOrigins.includes('*')
-      ) {
+      if (allowedOrigins.length === 0 || allowedOrigins.includes('*')) {
         return callback(null, true);
       }
 
-      // Fallback: allow to avoid unexpected CORS blocks in dev/staging
-      return callback(null, true);
+      const isAllowed = allowedOrigins.some((allowed) => {
+        if (allowed === origin) return true;
+
+        if (allowed.startsWith('*.') || allowed.startsWith('https://*.')) {
+          const domainPattern = allowed.replace(/^https?:\/\/\*\./, '').replace(/^\*\./, '');
+          if (origin.endsWith(domainPattern)) return true;
+        }
+
+        try {
+          const originHost = new URL(origin).hostname;
+          const allowedHost = allowed.startsWith('http') ? new URL(allowed).hostname : allowed;
+          if (originHost === allowedHost) return true;
+        } catch {
+          if (origin.includes(allowed)) return true;
+        }
+        return false;
+      });
+
+      if (isAllowed) {
+        return callback(null, true);
+      }
+
+      return callback(
+        new Error(`CORS blocked: Origin ${origin} is not allowed by FRONTEND_URL env`),
+      );
     },
     credentials: true,
     methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Accept', 'Authorization', 'X-Requested-With'],
   });
 
-  // Global validation pipe
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -70,7 +73,6 @@ async function bootstrap() {
     }),
   );
 
-  // Swagger / OpenAPI documentation
   const config = new DocumentBuilder()
     .setTitle('ATM Crackers API')
     .setDescription(

@@ -54,18 +54,33 @@ async function bootstrap() {
         origin: (origin, callback) => {
             if (!origin)
                 return callback(null, true);
-            if (process.env.NODE_ENV !== 'production') {
-                if (/^https?:\/\/localhost(:\d+)?$/.test(origin) ||
-                    /^https?:\/\/127\.0\.0\.1(:\d+)?$/.test(origin)) {
-                    return callback(null, true);
-                }
-            }
-            if (allowedOrigins.length === 0 ||
-                allowedOrigins.includes(origin) ||
-                allowedOrigins.includes('*')) {
+            if (allowedOrigins.length === 0 || allowedOrigins.includes('*')) {
                 return callback(null, true);
             }
-            return callback(null, true);
+            const isAllowed = allowedOrigins.some((allowed) => {
+                if (allowed === origin)
+                    return true;
+                if (allowed.startsWith('*.') || allowed.startsWith('https://*.')) {
+                    const domainPattern = allowed.replace(/^https?:\/\/\*\./, '').replace(/^\*\./, '');
+                    if (origin.endsWith(domainPattern))
+                        return true;
+                }
+                try {
+                    const originHost = new URL(origin).hostname;
+                    const allowedHost = allowed.startsWith('http') ? new URL(allowed).hostname : allowed;
+                    if (originHost === allowedHost)
+                        return true;
+                }
+                catch {
+                    if (origin.includes(allowed))
+                        return true;
+                }
+                return false;
+            });
+            if (isAllowed) {
+                return callback(null, true);
+            }
+            return callback(new Error(`CORS blocked: Origin ${origin} is not allowed by FRONTEND_URL env`));
         },
         credentials: true,
         methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],

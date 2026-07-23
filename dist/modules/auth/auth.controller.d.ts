@@ -19,6 +19,8 @@ export declare class AuthController {
     }): Promise<{
         message: string;
         phone: string;
+        otp: string;
+        devHint: string;
     }>;
     verifyOtp(body: {
         phone: string;

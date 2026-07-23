@@ -19,6 +19,8 @@ export declare class AuthService {
     sendOtp(phone: string): Promise<{
         message: string;
         phone: string;
+        otp: string;
+        devHint: string;
     }>;
     verifyOtp(phone: string, otp: string): Promise<{
         accessToken: string;
